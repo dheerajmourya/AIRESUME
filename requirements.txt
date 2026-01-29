@@ -1,0 +1,39 @@
+# fastapi
+# uvicorn[standard]
+# python-dotenv
+# SQLAlchemy
+# psycopg2-binary      # PostgreSQL driver; use sqlite3? then this optional
+# passlib[bcrypt]
+# python-jose[cryptography]
+# alembic
+
+
+fastapi==0.111.0
+uvicorn[standard]==0.30.0
+
+# Database Tools
+SQLAlchemy==2.0.30
+alembic==1.13.1
+
+# SQLite – works automatically with SQLAlchemy
+pysqlite3-binary==0.5.3.post1
+
+# Password Hashing (Safe for Windows)
+passlib[argon2]==1.7.4
+
+# JWT Tokens
+python-jose[cryptography]==3.3.0
+
+# Pydantic v2 + Settings
+pydantic==2.7.1
+pydantic-core==2.18.2
+pydantic-settings==2.3.4
+
+# ENV loader
+python-dotenv==1.0.1
+
+# CORS Middleware
+starlette==0.37.2
+
+# Form & file support (optional but needed for login/raw APIs)
+python-multipart==0.0.9
