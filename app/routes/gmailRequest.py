@@ -9,12 +9,11 @@ router = APIRouter(tags=["Gmail"])
 
 CLIENT_ID = "260710677147-rqdfpjduvdhor2qke7jh59thbhpsdpau.apps.googleusercontent.com"
 CLIENT_SECRET = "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"
-REDIRECT_URI = "http://localhost:8000/api/gmail/callback"
+# ?? ROOT CALLBACK (IMPORTANT)
+REDIRECT_URI = "https://api.jobhuntersa.co.za/gmail-callback"
 
 SCOPES = ["https://www.googleapis.com/auth/gmail.send"]
-
-# ⚠️ testing only
-GMAIL_CREDS = None
+CREDS = None
 
 
 @router.get("/gmail/connect")
@@ -39,9 +38,9 @@ def connect_gmail():
     return RedirectResponse(auth_url)
 
 
-@router.get("/gmail/callback")
+@router.get("/gmail-callback")
 def gmail_callback(code: str):
-    global GMAIL_CREDS
+    global CREDS
 
     flow = Flow.from_client_config(
         {
@@ -57,21 +56,21 @@ def gmail_callback(code: str):
     )
 
     flow.fetch_token(code=code)
-    GMAIL_CREDS = flow.credentials
+    CREDS = flow.credentials
 
     return {"status": "Gmail connected"}
 
 
 @router.get("/gmail/send-test")
-def send_test_email():
-    if not GMAIL_CREDS:
+def send_test():
+    if not CREDS:
         return {"error": "Gmail not connected"}
 
-    service = build("gmail", "v1", credentials=GMAIL_CREDS)
+    service = build("gmail", "v1", credentials=CREDS)
 
-    msg = MIMEText("Hello 👋 Gmail API working")
-    msg["to"] = "receiver_email@gmail.com"
-    msg["subject"] = "Gmail Test"
+    msg = MIMEText("Hello from production Gmail API ?")
+    msg["to"] = "dheerajmourya96@gmail.com"
+    msg["subject"] = "Gmail OAuth PROD Test"
 
     raw = base64.urlsafe_b64encode(msg.as_bytes()).decode()
 

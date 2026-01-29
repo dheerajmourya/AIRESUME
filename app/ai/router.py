@@ -1,10 +1,7 @@
-import json
-from fastapi import APIRouter, Depends, Form
+from fastapi import APIRouter,Form
 from pydantic import BaseModel
 from openai import OpenAI
-from app.auth.dependencies import get_current_user
-from app.config import settings
-from app.models.user import User   # your .env loader
+from app.config import settings   # your .env loader
 
 # --------------------------------
 # OpenAI Client
@@ -26,10 +23,6 @@ class KeywordRequest(BaseModel):
 class ExperienceRequest(BaseModel):
     text: str
     tone: str   # professional | confident | creative | friendly
-
-
-class JobPostRequest(BaseModel):
-    post_text: str
 
 
 class ResponsibilityRequest(BaseModel):
@@ -60,6 +53,43 @@ async def generate_keywords(req: KeywordRequest):
 # --------------------------------
 # API: Rewrite Experience Based on Tone
 # --------------------------------
+@router.post("/generate-experience")
+async def generate_experience(req: ExperienceRequest):
+    prompt = f"""
+    Rewrite the following resume experience in a {req.tone} tone.
+    Make it 2Ã¢â‚¬â€œ3 lines maximum, professional, and ATS-optimized.
+    Return ONLY the rewritten experience text.
+    Do NOT add introductions, explanations, or headings.
+ 
+    Text: {req.text}
+    """
+ 
+    response = client.chat.completions.create(
+        model="gpt-4o-mini",
+        messages=[{"role": "user", "content": prompt}]
+    )
+ 
+    content = response.choices[0].message.content.strip()
+ 
+    # ?? Remove unwanted intro lines (safety net)
+    unwanted_phrases = [
+        "Sure!",
+        "HereÃ¢â‚¬â„¢s",
+        "Here is",
+        "Below is",
+        "Here's"
+    ]
+ 
+    for phrase in unwanted_phrases:
+        if content.lower().startswith(phrase.lower()):
+            content = content.split("\n", 1)[-1].strip()
+ 
+    return {
+        "status": True,
+        "result": content
+    }
+
+
 @router.post("/generate-responsibilities")
 async def generate_responsibilities(req: ResponsibilityRequest):
  
@@ -85,7 +115,7 @@ Years of Experience: {req.experience_years}
  
 CRITICAL RULES:
 - Do NOT try to cover everything
-- Focus on only 3–4 core responsibility areas
+- Focus on only 3â€“4 core responsibility areas
 - Avoid repeating common resume phrases
 - Avoid always mentioning percentages or metrics
 - Not every role mentors juniors or leads teams
@@ -106,7 +136,7 @@ TECH USAGE:
  
 OUTPUT CONSTRAINTS:
 - Return ONLY a valid JSON array
-- 5–6 bullet points max
+- 5â€“6 bullet points max
 - No headings, no explanations, no repeated sentence patterns
  
 Example format ONLY (do not imitate content):
@@ -140,7 +170,7 @@ Example format ONLY (do not imitate content):
         "level": level,
         "responsibilities": responsibilities
     }
- 
+
 
 
 from pydantic import BaseModel
@@ -185,3 +215,5 @@ Rules:
         "status": True,
         "cover_letter": response.choices[0].message.content.strip()
     }
+
+

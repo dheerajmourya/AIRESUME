@@ -14,7 +14,7 @@ router = APIRouter(prefix="/jobs", tags=["Jobs"])
 @router.get("/")
 def get_all_jobs(
     db: Session = Depends(get_db),
-    # current_user: User = Depends(get_current_user),  # 🔐 AUTH ADDED
+    # current_user: User = Depends(get_current_user),  # ?? AUTH ADDED
     page: int = Query(1, ge=1),
     limit: int = Query(20, le=100)
 ):
@@ -32,7 +32,7 @@ def get_all_jobs(
 
     return {
         "status": True,
-        # "user_id": current_user.id,  # ✅ optional (debug / frontend use)
+        # "user_id": current_user.id,  # ? optional (debug / frontend use)
         "page": page,
         "limit": limit,
         "total": total,
@@ -52,7 +52,7 @@ def get_all_jobs(
                 "email": j.email,
                 "phone": j.phone,
 
-                # 🔥 post_text from JSON
+                # ?? post_text from JSON
                 "post_text": (
                     j.job_data.get("post_text")
                     if isinstance(j.job_data, dict)
@@ -62,6 +62,7 @@ def get_all_jobs(
                 "created_at": j.created_at,
             }
             for j in jobs
+	    if j.job_title_normalized is not None or j.email is not None
         ]
     }
 
@@ -124,7 +125,7 @@ def global_search_jobs(
         )
 
     jobs = query.order_by(JobPost.created_at.desc()).all()
-        # ✅ NO DATA CASE
+        # ? NO DATA CASE
     if not jobs:
         return {
             "status": False,
@@ -133,7 +134,7 @@ def global_search_jobs(
             "jobs": []
         }
 
-    # ✅ DATA FOUND
+    # ? DATA FOUND
 
     return {
         "status": True,
@@ -162,4 +163,3 @@ def global_search_jobs(
             for j in jobs
         ]
     }
-

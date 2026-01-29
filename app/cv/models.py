@@ -29,7 +29,7 @@ class Experience(Base):
 
     id = Column(Integer, primary_key=True)
     cv_id = Column(Integer, ForeignKey("cv.id"))
-    job_title = Column(String)   
+    job_title = Column(String)
     company = Column(String)
     start_date = Column(String)
     end_date = Column(String)

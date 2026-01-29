@@ -1,4 +1,4 @@
-from sqlalchemy import Boolean, Column, Integer, String, DateTime, ForeignKey
+from sqlalchemy import Column, Integer, String, DateTime, ForeignKey,Boolean
 from datetime import datetime
 from app.database import Base
 
@@ -14,6 +14,7 @@ class Resume(Base):
     file_type = Column(String, nullable=True)
     is_deleted = Column(Boolean, default=False)
     deleted_at = Column(DateTime, nullable=True)
+
     uploaded_at = Column(DateTime, default=datetime.utcnow)
 
 from app.database import engine

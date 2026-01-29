@@ -1,8 +1,9 @@
 import shutil
-from fastapi import APIRouter, Depends, UploadFile, File
-from sqlalchemy.orm import Session
+import os
+import uuid
 from datetime import datetime
-import os, uuid
+from fastapi import APIRouter, Depends, UploadFile, File, HTTPException
+from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models.resume import Resume
@@ -11,10 +12,18 @@ from app.models.user import User
 
 router = APIRouter(prefix="/resume", tags=["Resume"])
 
-BASE_UPLOAD_DIR = "uploads/resumes"
+# =========================
+# PATH CONFIG
+# =========================
+BASE_UPLOAD_DIR = "/home/ubuntu/alresume/uploads/resumes"
+PUBLIC_UPLOAD_URL = "https://api.jobhuntersa.co.za/uploads/resumes"
+
 os.makedirs(BASE_UPLOAD_DIR, exist_ok=True)
 
 
+# =====================================================
+# UPLOAD RESUME (ONLY ONE ACTIVE)
+# =====================================================
 @router.post("/upload")
 def upload_resume(
     file: UploadFile = File(...),
@@ -23,7 +32,7 @@ def upload_resume(
 ):
     user_id = user.id
 
-    # 🔹 STEP 1: Old resume soft delete
+    # ?? STEP 1: Soft delete old resume (if exists)
     old_resume = db.query(Resume).filter(
         Resume.user_id == user_id,
         Resume.is_deleted == False
@@ -33,25 +42,37 @@ def upload_resume(
         old_resume.is_deleted = True
         old_resume.deleted_at = datetime.utcnow()
 
-        # 🔹 OPTIONAL: delete old file from disk
-        if os.path.exists(old_resume.file_path):
-            os.remove(old_resume.file_path)
+        # Delete old file from disk
+        try:
+            old_filename = old_resume.file_path.split("/")[-1]
+            old_file_path = os.path.join(
+                BASE_UPLOAD_DIR,
+                f"user_{user_id}",
+                old_filename
+            )
+            if os.path.exists(old_file_path):
+                os.remove(old_file_path)
+        except Exception:
+            pass  # safety � do not fail upload
 
-    # 🔹 STEP 2: Save new resume
+    # ?? STEP 2: Save new resume
     user_folder = os.path.join(BASE_UPLOAD_DIR, f"user_{user_id}")
     os.makedirs(user_folder, exist_ok=True)
 
-    file_ext = os.path.splitext(file.filename)[1]
-    filename = f"{uuid.uuid4()}{file_ext}"
+    ext = os.path.splitext(file.filename)[1]
+    filename = f"{uuid.uuid4()}{ext}"
     file_path = os.path.join(user_folder, filename)
 
-    with open(file_path, "wb") as f:
-        shutil.copyfileobj(file.file, f)
+    with open(file_path, "wb") as buffer:
+        shutil.copyfileobj(file.file, buffer)
+
+    # ?? STEP 3: Public URL
+    public_url = f"{PUBLIC_UPLOAD_URL}/user_{user_id}/{filename}"
 
     resume = Resume(
         user_id=user_id,
         file_name=file.filename,
-        file_path=file_path,
+        file_path=public_url,   # ? store only public URL
         is_deleted=False
     )
 
@@ -62,10 +83,14 @@ def upload_resume(
     return {
         "status": True,
         "message": "Resume uploaded successfully (old resume replaced)",
-        "resume_id": resume.id
+        "resume_id": resume.id,
+        "resume_url": public_url
     }
 
 
+# =====================================================
+# GET MY ACTIVE RESUME
+# =====================================================
 @router.get("/my-resumes")
 def get_my_resumes(
     db: Session = Depends(get_db),
@@ -76,6 +101,14 @@ def get_my_resumes(
         Resume.is_deleted == False
     ).all()
 
+    if not resumes:
+        return {
+            "status": True,
+            "total": 0,
+            "message": "No resume uploaded yet",
+            "resumes": []
+        }
+
     return {
         "status": True,
         "total": len(resumes),
@@ -83,7 +116,7 @@ def get_my_resumes(
             {
                 "id": r.id,
                 "file_name": r.file_name,
-                "file_path": r.file_path,
+                "resume_url": r.file_path,
                 "uploaded_at": r.uploaded_at
             }
             for r in resumes
@@ -107,11 +140,11 @@ def soft_delete_resume(
             "message": "No active resume found to delete"
         }
 
-    # 🔹 Soft delete
+    # ?? Soft delete
     resume.is_deleted = True
     resume.deleted_at = datetime.utcnow()
 
-    # 🔹 Optional: delete file from disk
+    # ?? Optional: delete file from disk
     try:
         filename = resume.file_path.split("/")[-1]
         file_path = os.path.join(

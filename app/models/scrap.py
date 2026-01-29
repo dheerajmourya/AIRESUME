@@ -44,7 +44,6 @@ class JobPost(Base):
 
     # 🔥 FULL BACKUP JSON
     job_data = Column(JSON)
-    
     post_url = Column(String, unique=True, index=True, nullable=False)
     created_at = Column(DateTime, default=datetime.utcnow)
 

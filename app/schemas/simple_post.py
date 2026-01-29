@@ -1,4 +1,3 @@
-from typing import Optional
 from fastapi import Form
 from pydantic import BaseModel
 from typing import Optional, Dict, Any
@@ -22,7 +21,6 @@ class SimplePostCreate(BaseModel):
     
 
 
-
 class JobPostCreate(BaseModel):
     source: Optional[str] = "facebook"
     country: Optional[str] = "South Africa"
@@ -43,19 +41,19 @@ class JobPostCreate(BaseModel):
 
 
 class JobPostUpdate(BaseModel):
-    source: Optional[str]
-    country: Optional[str]
+    source: Optional[str] = None
+    country: Optional[str] = None
 
-    job_title_raw: Optional[str]
-    job_title_normalized: Optional[str]
-    job_category: Optional[str]
-    seniority: Optional[str]
+    job_title_raw: Optional[str] = None
+    job_title_normalized: Optional[str] = None
+    job_category: Optional[str] = None
+    seniority: Optional[str] = None
 
-    city: Optional[str]
-    province: Optional[str]
+    city: Optional[str] = None
+    province: Optional[str] = None
 
-    email: Optional[str]
-    phone: Optional[str]
+    email: Optional[str] = None
+    phone: Optional[str] = None
 
-    job_data: Optional[Dict[str, Any]]
-    post_url: Optional[str]
+    job_data: Optional[Dict[str, Any]] = None
+    post_url: Optional[str] = None

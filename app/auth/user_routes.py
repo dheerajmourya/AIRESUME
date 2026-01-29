@@ -1,16 +1,21 @@
 from datetime import datetime
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
-from typing import List, Optional
+from typing import List
 
 from app.auth.user_schemas import UserResponse
 from app.database import get_db
-from app.models.job_application import JobApplication
-
 from app.models.user import User
 from app.auth.admin_dependencies import get_current_admin
-from app.schemas.simple_post import JobPostCreate, JobPostUpdate
+from app.models.job_application import JobApplication
+from app.schemas.simple_post import JobPostCreate,JobPostUpdate
 from app.models.scrap import JobPost
+from app.models.subscription_plan import SubscriptionPlan
+from app.models.contact_message import ContactMessage
+from app.schemas.subscription_plan_schema import (
+    SubscriptionPlanCreate,
+    SubscriptionPlanResponse
+)
 
 router = APIRouter(
     prefix="/admin",
@@ -45,7 +50,7 @@ def get_all_users(
                 "location": u.location,
                 "is_verified": u.is_verified,
 
-                # 🔑 THIS IS THE KEY
+                # ?? THIS IS THE KEY
                 "is_deleted": u.is_deleted,   # true / false
 
                 "created_at": u.created_at
@@ -146,15 +151,15 @@ def restore_user(
 def get_user_job_applications(
     user_id: int,
     db: Session = Depends(get_db),
-    admin = Depends(get_current_admin)   # 🔐 Admin only
+    admin = Depends(get_current_admin)   # ?? Admin only
 ):
-    # 🔎 Check user exists
+    # ?? Check user exists
     user = db.query(User).filter(User.id == user_id).first()
 
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
 
-    # 📄 Fetch job applications
+    # ?? Fetch job applications
     applications = (
         db.query(JobApplication)
         .filter(JobApplication.user_id == user_id)
@@ -192,9 +197,9 @@ def get_user_job_applications(
 def create_job_post(
     data: JobPostCreate,
     db: Session = Depends(get_db),
-    admin = Depends(get_current_admin)   # 🔐 Admin only
+    admin = Depends(get_current_admin)   # ?? Admin only
 ):
-    # 🔎 Check duplicate post_url
+    # ?? Check duplicate post_url
     existing = db.query(JobPost).filter(
         JobPost.post_url == data.post_url
     ).first()
@@ -231,8 +236,9 @@ def create_job_post(
     }
 
 
-@router.put("/job-posts/{job_post_id}")
-def update_job_post(
+
+@router.patch("/job-posts/{job_post_id}")
+def patch_job_post(
     job_post_id: int,
     data: JobPostUpdate,
     db: Session = Depends(get_db),
@@ -245,8 +251,8 @@ def update_job_post(
     if not job_post:
         raise HTTPException(status_code=404, detail="Job post not found")
 
-    # 🔁 Prevent duplicate post_url
-    if data.post_url:
+    # ?? Duplicate post_url protection
+    if data.post_url is not None:
         existing = db.query(JobPost).filter(
             JobPost.post_url == data.post_url,
             JobPost.id != job_post_id
@@ -257,14 +263,205 @@ def update_job_post(
                 detail="Another job post with this URL already exists"
             )
 
-    # 🔄 Update only provided fields
-    for field, value in data.dict(exclude_unset=True).items():
+    # ?? PATCH: update only sent fields
+    update_data = data.model_dump(exclude_unset=True)
+
+    if not update_data:
+        return {
+            "status": False,
+            "message": "No fields provided for update"
+        }
+
+    for field, value in update_data.items():
         setattr(job_post, field, value)
 
     db.commit()
+    db.refresh(job_post)
 
     return {
         "status": True,
         "message": "Job post updated successfully",
         "job_post_id": job_post.id
     }
+
+
+
+@router.delete("/job-posts/{job_post_id}")
+def delete_job_post(
+    job_post_id: int,
+    db: Session = Depends(get_db),
+    admin = Depends(get_current_admin)
+):
+    job_post = db.query(JobPost).filter(
+        JobPost.id == job_post_id
+    ).first()
+
+    if not job_post:
+        raise HTTPException(status_code=404, detail="Job post not found")
+
+    db.delete(job_post)
+    db.commit()
+
+    return {
+        "status": True,
+        "message": "Job post deleted successfully",
+        "job_post_id": job_post_id
+    }
+
+
+
+@router.post("/createsubscriptionplan")
+def create_subscription_plan(
+    data: SubscriptionPlanCreate,
+    db: Session = Depends(get_db),
+    admin = Depends(get_current_admin)
+):
+    existing = db.query(SubscriptionPlan).filter(
+        SubscriptionPlan.code == data.code
+    ).first()
+
+    if existing:
+        return {
+            "status": False,
+            "message": "Subscription plan with this code already exists"
+        }
+
+    plan = SubscriptionPlan(
+        code=data.code,
+        name=data.name,
+        price=data.price,
+        billing_cycle=data.billing_cycle,
+        job_limit=data.job_limit,
+        auto_apply=data.auto_apply,
+        short_description=data.short_description,
+        features=data.features
+    )
+
+    db.add(plan)
+    db.commit()
+    db.refresh(plan)
+
+    return {
+        "status": True,
+        "message": "Subscription plan created successfully",
+        "data": {
+            "id": plan.id,
+            "code": plan.code,
+            "name": plan.name,
+            "price": plan.price,
+            "billing_cycle": plan.billing_cycle,
+            "job_limit": plan.job_limit,
+            "auto_apply": plan.auto_apply,
+            "is_active": plan.is_active
+        }
+    }
+
+
+@router.get("/subscriptionPlan")
+def get_all_subscription_plans(
+    db: Session = Depends(get_db),
+    admin = Depends(get_current_admin)
+):
+    plans = db.query(SubscriptionPlan).filter(
+        SubscriptionPlan.is_active == True
+    ).all()
+
+    if not plans:
+        return {
+            "status": False,
+            "message": "No active subscription plans found",
+            "total": 0,
+            "data": []
+        }
+
+    return {
+        "status": True,
+        "message": "Active subscription plans fetched successfully",
+        "total": len(plans),
+        "data": [
+            {
+                "id": plan.id,
+                "code": plan.code,
+                "name": plan.name,
+                "price": plan.price,
+                "billing_cycle": plan.billing_cycle,
+                "job_limit": plan.job_limit,
+                "auto_apply": plan.auto_apply,
+                "short_description": plan.short_description,
+                "features": plan.features,
+                "is_active": plan.is_active
+            }
+            for plan in plans
+        ]
+    }
+
+
+
+@router.delete("/subscriptionPlan/{plan_id}")
+def delete_subscription_plan(
+    plan_id: int,
+    db: Session = Depends(get_db),
+    admin = Depends(get_current_admin)
+):
+    plan = db.query(SubscriptionPlan).filter(
+        SubscriptionPlan.id == plan_id
+    ).first()
+
+    if not plan:
+        return {
+            "status": False,
+            "message": "Subscription plan not found"
+        }
+
+    if not plan.is_active:
+        return {
+            "status": False,
+            "message": "Subscription plan already deleted"
+        }
+
+    plan.is_active = False
+    db.commit()
+
+    return {
+        "status": True,
+        "message": "Subscription plan deleted successfully",
+        "plan_id": plan.id
+    }
+
+
+@router.get("/contact-messages")
+def get_all_contact_messages(
+    db: Session = Depends(get_db),
+    admin = Depends(get_current_admin)
+):
+    messages = (
+        db.query(ContactMessage)
+        .order_by(ContactMessage.created_at.desc())
+        .all()
+    )
+
+    if not messages:
+        return {
+            "status": False,
+            "message": "No contact messages found",
+            "total": 0,
+            "data": []
+        }
+
+    return {
+        "status": True,
+        "message": "Contact messages fetched successfully",
+        "total": len(messages),
+        "data": [
+            {
+                "id": msg.id,
+                "name": msg.name,
+                "email": msg.email,
+                "message": msg.message,
+                "created_at": msg.created_at
+            }
+            for msg in messages
+        ]
+    }
+
+
